@@ -19,6 +19,7 @@ def settings(tmp_path, monkeypatch):
     monkeypatch.setattr(s, "llm_provider", "mock")          # ignore LLM_PROVIDER etc. set in the shell
     monkeypatch.setattr(s, "embedding_provider", "hash")
     monkeypatch.setattr(s, "llm_cache", False)
+    monkeypatch.setattr(s, "console_dir", str(tmp_path / "no-console"))   # tests never depend on a local frontend build
     return s
 
 

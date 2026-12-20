@@ -56,3 +56,8 @@ def test_trace_has_llm_native_metrics(service):
     m = service.resolve("How do I reset 2FA?", None)["metrics"]
     assert m["llm_calls"] >= 3 and m["prompt_tokens"] > 0 and m["completion_tokens"] > 0
     assert {"triage", "retrieve", "draft", "reflect", "finalize"} <= set(m["per_node_latency_s"])
+
+
+def test_refund_draft_has_no_unrelated_sentences(service):
+    r = service.resolve("Can I get my money back for an annual plan bought last week?", "CUST-1", "default")
+    assert "refunded" in r["reply"] and "firewall" not in r["reply"] and "device token" not in r["reply"]

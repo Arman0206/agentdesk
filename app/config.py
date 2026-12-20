@@ -43,6 +43,16 @@ class Settings(BaseSettings):
     trace_file: str = "traces.jsonl"
     orders_db: str = "data/orders.db"
 
+    # console (web app): persistence + login
+    db_path: str = "data/agentdesk.db"
+    jwt_secret: SecretStr = SecretStr("")   # >= 32 chars; if empty, a random per-process secret is used (logins reset on restart)
+    jwt_ttl_minutes: int = 480
+    admin_email: str = ""                   # first-run admin (only created when the users table is empty)
+    admin_password: SecretStr = SecretStr("")
+    demo_seed: bool = False                 # create admin@demo.test / agent@demo.test (password "demo-password") on an empty DB: demos only
+    console_dir: str = "frontend/dist"      # built console to serve; if the folder is missing the root redirects to /docs
+    cors_origins: str = ""                  # comma-separated; leave empty when the console is served by this app
+
 
 def reveal(v) -> str:
     """Return the plain value of a SecretStr (or str). Only call this at the point of use."""

@@ -95,7 +95,7 @@ class MockLLM:
                     if n == best_n:
                         continue
                     for sc, sent in sents:
-                        if sc >= 0.8 * top:
+                        if sc >= 0.8 * top and len(content_words(sent) & qwords) >= 2:   # one shared word ("back") is not relevance
                             picked.append((sent, n))
         # expand each picked sentence with the sentence that follows it in the same passage
         # (resolution steps usually come right after the symptom/policy statement)
