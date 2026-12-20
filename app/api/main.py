@@ -16,9 +16,14 @@ from collections import OrderedDict, defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from app.api.console import build_router
+from app.auth import hash_password
 from app.config import get_settings, reveal
+from app.db import Database
 from app.observability.metrics import METRICS
 from app.service import Service
 
@@ -79,7 +84,31 @@ def create_app(service: Service | None = None) -> FastAPI:
             state["svc"] = svc
         yield
 
-    app = FastAPI(title="AgentDesk", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="AgentDesk", version="0.2.0", lifespan=lifespan)
+
+    # ---- console (web app): persistence, login, review queue ----
+    if s.demo_seed and s.llm_provider != "mock":
+        raise RuntimeError("DEMO_SEED creates public demo logins and is only allowed with LLM_PROVIDER=mock")
+    secret = reveal(s.jwt_secret)
+    if secret and len(secret) < 32:
+        raise RuntimeError("JWT_SECRET must be at least 32 characters")
+    secret = secret or secrets.token_urlsafe(48)          # no secret configured: random per process (sessions reset on restart)
+
+    def bootstrap(db_: Database):
+        if db_.count_users():
+            return
+        if s.admin_email and reveal(s.admin_password):
+            db_.create_user(s.admin_email, hash_password(reveal(s.admin_password)), "admin", "default", "Admin")
+        elif s.demo_seed:
+            db_.create_user("admin@demo.test", hash_password("demo-password"), "admin", "default", "Demo Admin")
+            db_.create_user("agent@demo.test", hash_password("demo-password"), "agent", "default", "Demo Agent")
+
+    db = Database(s.db_path, on_init=bootstrap)
+    app.include_router(build_router(db=db, state=state, secret=secret, ttl_minutes=s.jwt_ttl_minutes,
+                                    login_limiter=RateLimiter(10), user_limiter=RateLimiter(s.rate_limit_per_min)))
+    if s.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in s.cors_origins.split(",") if o.strip()],
+                           allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
 
     def guard(request: Request, x_api_key: str | None = Header(default=None)):
         expected = reveal(s.api_key)
@@ -89,9 +118,11 @@ def create_app(service: Service | None = None) -> FastAPI:
         if not limiter.allow(ip):
             raise HTTPException(429, "rate limit exceeded, try again in a minute")
 
-    @app.get("/", include_in_schema=False)
-    def root():
-        return RedirectResponse("/docs")
+    dist = Path(s.console_dir)
+    if not dist.exists():                                # no built console: send visitors to the API docs
+        @app.get("/", include_in_schema=False)
+        def root():
+            return RedirectResponse("/docs")
 
     @app.get("/health")
     def health():
@@ -119,6 +150,8 @@ def create_app(service: Service | None = None) -> FastAPI:
     def metrics():
         return METRICS.snapshot()
 
+    if dist.exists():                                    # mounted last so every API route wins; the console uses hash routing
+        app.mount("/", StaticFiles(directory=dist, html=True), name="console")
     return app
 
 

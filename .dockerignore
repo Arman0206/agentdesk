@@ -8,3 +8,6 @@ __pycache__/
 traces.jsonl
 data/orders.db
 evals/report.json
+frontend/node_modules/
+frontend/dist/
+data/agentdesk.db*

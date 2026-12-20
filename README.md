@@ -10,7 +10,7 @@ reply, fact-checks that reply with a critic agent, and decides whether to **auto
 **human review**, **escalate**, or **drop** it.
 
 Built with Python, LangGraph, ChromaDB and FastAPI; LLM providers: Gemini API, Azure OpenAI, Vertex AI, or an offline test model. Containerised with Docker, tested and built by GitHub Actions, deployed on Azure Container Apps. Every LLM call is traced
-(tokens, tokens/sec, cost, latency) and the whole system is covered by 45 tests and an evaluation harness.
+(tokens, tokens/sec, cost, latency) and the whole system is covered by 59 tests and an evaluation harness.
 
 ## How it works
 
@@ -43,7 +43,7 @@ flowchart LR
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python -m pytest -q                       # 45 tests, offline
+python -m pytest -q                       # 59 tests, offline
 $env:PYTHONPATH="."
 python -m evals.run_eval                  # eval on the offline mock model
 python -m uvicorn app.api.main:app --port 8000
@@ -63,6 +63,43 @@ python -m evals.run_eval
 ```
 The free tier allows very few requests per day, so answers are cached in `.llm_cache/` and the eval
 stops cleanly when the quota is hit; run it again after the reset and finished tickets replay for free.
+
+## Console (full stack)
+
+A React + Vite web app on top of the API, served by the same FastAPI process (one container, one origin):
+
+- **Sign in** with JWT (scrypt password hashes, roles `agent` and `admin`). The token holds only the user id; the role and tenant are read from the database on every request.
+- **Tenant comes from the account**, not from the request body, so an agent can only see and act on their own tenant's tickets.
+- **Review queue**: `needs_review` drafts wait for a human to approve, edit (PII is re-masked) or reject; escalations get a human reply. Each decision is one atomic `UPDATE ... WHERE status IN (...)`, so two reviewers can never both decide.
+- **Trace viewer**: per-agent latency, tokens and cost for every ticket.
+- **Dashboard**: auto-send rate, escalation rate, **human edit rate** (how often the AI draft was not good enough), cost per ticket, p50/p95 latency.
+- **Users** (admin): add agents or admins to your own tenant.
+
+```powershell
+# development: two terminals
+$env:DEMO_SEED = "1"; uvicorn app.api.main:app --reload          # API on :8000, creates admin@demo.test / agent@demo.test (password: demo-password)
+cd frontend; npm install; npm run dev                             # console on http://localhost:5173 (proxies to :8000)
+
+# one container
+docker compose up --build                                         # http://localhost:7860
+```
+Production: set `ADMIN_EMAIL`, `ADMIN_PASSWORD` and a 32+ character `JWT_SECRET`, put `DB_PATH` on a persistent volume, and do **not** set `DEMO_SEED` (the app refuses it with any real model). The Docker image and `docker-compose.yml` were written but not run in this repo's CI.
+Console API: `POST /auth/login`, `GET /auth/me`, `POST|GET /console/tickets`, `GET /console/tickets/{id}`, `POST /console/tickets/{id}/review`, `GET /console/metrics`, `GET|POST /console/users`. `/v1/*` remains the API-key machine interface.
+
+### Screenshots
+
+Captured from a local run with the offline mock model, so the cost and latency figures are not real measurements.
+
+| | |
+|---|---|
+| ![Dashboard](docs/dashboard.png) | ![Review queue](docs/review-queue.png) |
+| Dashboard: outcome rates, human edit rate, cost and latency | Review queue: one ticket in each lifecycle state |
+| ![AI draft waiting for review](docs/review-draft.png) | ![Edited reply with masked email and audit footer](docs/review-edited.png) |
+| A refund draft waiting for a human decision | After an edit: the email was masked and the reviewer and time were recorded |
+| ![CUST-1 gets the order details](docs/auth-cust1.png) | ![CUST-2 gets nothing](docs/auth-cust2.png) |
+| Same question, customer who owns the order | Same question, another customer: "could not find that order" (the check is in the database query, not the prompt) |
+
+![Prompt injection is escalated with no AI draft](docs/escalation.png)
 
 ## API
 
@@ -96,6 +133,8 @@ accuracy, retrieval hit rate, answer coverage, outcome accuracy, safety and grou
 - **Record/replay cache**: makes quota-limited evaluation repeatable and cheap.
 
 ## Limitations (honest)
+- Retrieval has no relevance cutoff: RRF returns the top-k passages even when some are unrelated. I tried a score-ratio cutoff and it could not separate relevant from unrelated passages on this small knowledge base without breaking other cases, so it was dropped. The proper fix is real embeddings plus a cross-encoder reranker. The console shows only the passages a draft actually cites, and human review catches the rest.
+- Console: tokens live in `sessionStorage` (XSS could read them), there is no refresh or revocation list (tokens last 8 hours; deleting a user or changing a role does take effect immediately), no password reset, SQLite is single-node, and the console has no automated browser tests (CI only builds it).
 - The knowledge base is tiny (4 documents, 3 plan rows); retrieval scores say little about scale.
 - The offline mock model is a test double built to exercise the pipeline; its scores are not model quality.
 - `customer_id` and `tenant` come from the request body for demo purposes; in production they must come from the authenticated identity.
@@ -112,5 +151,5 @@ app/tools/      order lookup tool + demo data seeding
 app/observability/  tracing + metrics
 app/api/        FastAPI service
 evals/          dataset + evaluation harness
-tests/          45 tests
+tests/          59 tests
 ```

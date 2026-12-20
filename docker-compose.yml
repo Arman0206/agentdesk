@@ -1,0 +1,13 @@
+# One command: docker compose up --build   then open http://localhost:7860
+# Demo logins (mock model only): admin@demo.test and agent@demo.test, password "demo-password".
+services:
+  agentdesk:
+    build: .
+    ports: ["7860:7860"]
+    environment:
+      LLM_PROVIDER: mock
+      DEMO_SEED: "1"
+      # JWT_SECRET: "paste 32+ random characters so sessions survive restarts"
+    volumes: ["agentdesk-data:/var/lib/agentdesk"]
+volumes:
+  agentdesk-data: {}
