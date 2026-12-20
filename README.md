@@ -2,12 +2,12 @@
 
 ![ci](https://github.com/Arman0206/agentdesk/actions/workflows/ci.yml/badge.svg)
 
-**Live demo:** https://agentdesk.jollycliff-05334aa1.centralindia.azurecontainerapps.io/docs (Azure Container Apps; the public instance runs the offline deterministic test model, so it never spends API credit. First request after idle takes ~30 s.)
+**Live demo (API docs):** https://agentdesk.jollycliff-05334aa1.centralindia.azurecontainerapps.io/docs (Azure Container Apps; the public instance runs the offline deterministic test model, so it never spends API credit. First request after idle takes ~30 s.) The web console described below runs locally or with `docker compose up --build`.
 
 A multi-agent support-ticket copilot. It reads a customer ticket, triages it, retrieves facts from
 structured and unstructured data, looks up the customer's order with a secure tool, drafts a cited
 reply, fact-checks that reply with a critic agent, and decides whether to **auto-send**, send for
-**human review**, **escalate**, or **drop** it.
+**human review**, **escalate**, or **drop** it. A React console served by the same app lets people sign in, review and edit AI drafts, resolve escalations, and see per-agent traces and quality metrics.
 
 Built with Python, LangGraph, ChromaDB and FastAPI; LLM providers: Gemini API, Azure OpenAI, Vertex AI, or an offline test model. Containerised with Docker, tested and built by GitHub Actions, deployed on Azure Container Apps. Every LLM call is traced
 (tokens, tokens/sec, cost, latency) and the whole system is covered by 59 tests and an evaluation harness.
